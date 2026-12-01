@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FS QSS Lap-Sim (QSLS)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+<div id="loader"><div class="lbox">
+  <h1><b>FS</b> QSS Lap-Sim</h1>
+  <p id="lmsg">Starting Python in your browser...</p>
+  <div class="bar"><i id="lbar"></i></div>
+  <p class="mut">First load downloads Python (Pyodide) and numpy, about 5 to 15 s. Later loads use the browser cache.</p>
+</div></div>
+
+<header class="top">
+  <div class="brand"><h1><b>FS</b> QSS Lap-Sim</h1><span class="badge">ICE car, quasi-steady-state</span><a class="mut" href="../">Simple point-mass sim</a></div>
+  <div class="acts">
+    <span id="busy" class="mut"></span>
+    <button id="reset" type="button" title="Reset selected config to defaults">Reset</button>
+    <button id="copyAB" type="button">Copy A to B</button>
+    <button id="swap" type="button">Swap A/B</button>
+    <button id="copyCsv" type="button" title="Copy summary and parameters as CSV">Copy CSV</button>
+    <button id="dlCsv" type="button" title="Download endurance channels for A and B">Channels CSV</button>
+  </div>
+</header>
+
+<main>
+<div class="layout">
+  <aside class="card panel">
+    <div class="ptop">
+      <div class="seg" id="cfgSeg"><button type="button" data-v="A">A &middot; Baseline</button><button type="button" data-v="B">B &middot; Variant <span class="nd" id="ndiff"></span></button></div>
+      <select id="preset" aria-label="Presets"><option value="">Apply preset to selected config...</option></select>
+    </div>
+    <div id="form"></div>
+  </aside>
+
+  <div class="mainc">
+    <nav class="tabs" id="tabs">
+      <button type="button" data-t="overview" class="on">Overview</button>
+      <button type="button" data-t="channels">Channels</button>
+      <button type="button" data-t="sweep">Sweep</button>
+      <button type="button" data-t="track">Track</button>
+    </nav>
+    <p class="err" id="err"></p>
+
+    <section id="t_overview" class="tab">
+      <div class="kpis" id="kpis"></div>
+      <div class="card"><h2>Endurance lap: speed map <span class="seg mini" id="mapSeg"><button type="button" data-v="A" class="on">A</button><button type="button" data-v="B">B</button></span></h2>
+        <canvas id="map" class="map"></canvas>
+        <div class="legend"><span id="mlo"></span><span class="ramp"></span><span id="mhi"></span><span>km/h</span></div></div>
+      <div class="card"><h2>All outputs</h2>
+        <table><thead><tr><th>Output</th><th><i class="sw"></i>A</th><th><i class="sw b"></i>B</th><th>B minus A</th></tr></thead><tbody id="res"></tbody></table>
+        <p class="mut" id="trackNote"></p></div>
+    </section>
+
+    <section id="t_channels" class="tab" hidden>
+      <div class="card"><h2>Channels vs distance (endurance lap)</h2>
+        <div class="row" id="chSel"></div>
+        <div id="chCharts"></div></div>
+      <div class="card"><h2>Delta time B minus A</h2>
+        <p class="mut">Line rising: B loses time there (red). Line falling: B gains time (green).</p>
+        <div class="cw"><canvas id="deltaChart"></canvas></div></div>
+    </section>
+
+    <section id="t_sweep" class="tab" hidden>
+      <div class="card"><h2>Parameter sweep (base: config A)</h2>
+        <div class="sweepgrid">
+          <label>Parameter 1<select id="sp1"></select></label><label>From<input id="sf1" type="number" step="any"></label><label>To<input id="st1" type="number" step="any"></label><label>Steps<input id="sn1" type="number" min="2" max="40" value="9"></label>
+          <label>Parameter 2<select id="sp2"></select></label><label>From<input id="sf2" type="number" step="any"></label><label>To<input id="st2" type="number" step="any"></label><label>Steps<input id="sn2" type="number" min="2" max="20" value="7"></label>
+          <label>Metric<select id="smet"><option value="endurance">Endurance lap time</option><option value="accel">Accel time</option><option value="skidpad">Skidpad time</option><option value="total_points">Total points</option></select></label>
+          <div class="sbtns"><button id="sRun" type="button" class="pri">Run sweep</button><button id="sApply" type="button" disabled>Apply best to A</button></div>
+        </div>
+        <div class="bar small"><i id="sbar"></i></div>
+        <p class="mut" id="sInfo">Each combination runs all three events. Max 400 combinations.</p>
+        <div class="cw tall" id="sLineW"><canvas id="sLine"></canvas></div>
+        <canvas id="sHeat" class="map" hidden></canvas></div>
+    </section>
+
+    <section id="t_track" class="tab" hidden>
+      <div class="card"><h2>Endurance track</h2>
+        <div class="row">
+          <label>Built-in<select id="trSel"><option value="" hidden>Custom CSV</option><option value="endurance">Sample endurance (about 940 m)</option><option value="skidpad">Skidpad figure of eight</option><option value="accel">Acceleration 75 m</option></select></label>
+          <label>Upload CSV (x,y[,width] in m)<input id="trFile" type="file" accept=".csv,.txt"></label>
+        </div>
+        <textarea id="trText" rows="4" placeholder="Or paste CSV here: x,y[,width] per line, header optional"></textarea>
+        <div class="row"><button id="trUse" type="button">Use pasted CSV</button><a href="tracks/sample_endurance.csv" download>Example CSV</a><span class="mut" id="trInfo"></span></div>
+        <canvas id="trMap" class="map"></canvas>
+        <div class="legend"><span>straight</span><span class="ramp"></span><span id="trK"></span></div></div>
+    </section>
+  </div>
+</div>
+</main>
+<footer>Quasi-steady-state estimates. Validate against car data before using for design decisions. Points: FS Rules 2026 v1.0, D9.1.</footer>
+<script src="app.js"></script>
+</body>
+</html>
